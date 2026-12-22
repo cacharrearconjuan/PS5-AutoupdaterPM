@@ -35,10 +35,11 @@ env:
 jobs:
   compilar:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     steps:
       - name: Descargar el repositorio (con etiquetas)
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
 
@@ -50,7 +51,7 @@ jobs:
 
       - name: Caché del SDK + mbedTLS + curl
         id: cache-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ~/ps5-payload-sdk
           key: ps5sdk-${{ env.SDK_VERSION }}-mbedtls-${{ env.MBEDTLS_VERSION }}-curl-${{ env.CURL_VERSION }}-${{ hashFiles('scripts/build_deps.sh') }}
@@ -92,7 +93,7 @@ jobs:
           sha256sum "$ELF" | tee "$ELF.sha256"
 
       - name: Guardar el ELF como artefacto de la ejecución
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PS5-AutoupdaterPM-v${{ steps.version.outputs.nueva }}
           path: ${{ env.ELF }}

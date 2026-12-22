@@ -118,7 +118,7 @@ static size_t write_mem_cb(char *ptr, size_t size, size_t nmemb, void *ud) {
     mem_buf_t *buf = ud;
     size_t n = size * nmemb;
 
-    if (buf->len + n > buf->limit) return 0; /* aborta: demasiado grande */
+    if (n > buf->limit - buf->len) return 0; /* aborta: demasiado grande */
 
     char *p = realloc(buf->data, buf->len + n + 1);
     if (!p) return 0;
@@ -133,7 +133,7 @@ static size_t write_file_cb(char *ptr, size_t size, size_t nmemb, void *ud) {
     file_sink_t *sink = ud;
     size_t n = size * nmemb;
 
-    if (sink->len + n > sink->limit) return 0;
+    if (n > sink->limit - sink->len) return 0;
     if (fwrite(ptr, 1, n, sink->fp) != n) return 0;
     sink->len += n;
     return n;
@@ -427,7 +427,7 @@ enum { UPD_ERROR = -1, UPD_CURRENT = 0, UPD_INSTALLED = 1 };
 static int install_from_repo(const char *json, const char *id, const char *dest,
                              const char *label, char *version_out, size_t version_outsz) {
     char url[FIELD_SIZE] = "", version[64] = "", checksum[128] = "", have[65] = "";
-    char tmp[512];
+    char tmp[1024];
     const char *obj = NULL, *obj_end = NULL;
 
     snprintf(tmp, sizeof(tmp), "%s.tmp", dest);
@@ -450,9 +450,13 @@ static int install_from_repo(const char *json, const char *id, const char *dest,
     if (version_out && version_outsz) snprintf(version_out, version_outsz, "%s", version);
     get_string_field(obj, obj_end, "checksum", checksum, sizeof(checksum));
     int has_checksum = is_sha256_hex(checksum);
+    if (!has_checksum) {
+        notify("Error: %s sin SHA-256 valido en payloads.json", label);
+        return UPD_ERROR;
+    }
 
     /* ¿Ya está esa misma versión? */
-    if (has_checksum && file_exists(dest) && sha256_file_hex(dest, have) == 0 &&
+    if (file_exists(dest) && sha256_file_hex(dest, have) == 0 &&
         strcasecmp(have, checksum) == 0)
         return UPD_CURRENT;
 
@@ -469,14 +473,10 @@ static int install_from_repo(const char *json, const char *id, const char *dest,
         return UPD_ERROR;
     }
 
-    if (has_checksum) {
-        if (sha256_file_hex(tmp, have) != 0 || strcasecmp(have, checksum) != 0) {
-            unlink(tmp);
-            notify("Error: el SHA-256 de %s no coincide. Se mantiene la versión anterior.", label);
-            return UPD_ERROR;
-        }
-    } else {
-        printf("[" APP_NAME "] Aviso: %s sin checksum en payloads.json; solo se comprueba que sea ELF\n", id);
+    if (sha256_file_hex(tmp, have) != 0 || strcasecmp(have, checksum) != 0) {
+        unlink(tmp);
+        notify("Error: el SHA-256 de %s no coincide. Se mantiene la versión anterior.", label);
+        return UPD_ERROR;
     }
 
     /* Sustitución atómica: si algo falla antes, el fichero anterior sigue intacto */
